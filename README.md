@@ -16,8 +16,10 @@ Windows nécessite .NET Framework 4.8 et Microsoft Edge WebView2. Consultez les 
 
 ## Mettre FexPDF à jour
 
-Dans l’application, choisissez **Aide → Vérifier les mises à jour…** et confirmez. Si une nouvelle version est disponible, cliquez sur **Ouvrir GitHub** et choisissez votre édition. Enregistrez les documents ouverts avant d’installer la mise à jour.
+À partir de la 3.0.10, choisissez **Aide → Vérifier les mises à jour…** puis **Vérifier**. Lorsqu’une nouvelle version stable est disponible, enregistrez vos documents et choisissez **Mettre à jour et redémarrer**. FexPDF vérifie la signature de la mise à jour et remplace l’application dans son dossier. Celui-ci doit être accessible en écriture.
 
-La vérification se fait à la demande. FexPDF consulte les informations publiques de la version sans transmettre vos plans ou vos certificats. Le téléchargement et l’installation restent manuels.
+Avec les versions 3.0.8 et 3.0.9, téléchargez et installez la dernière version manuellement une fois. Sur Mac, remplacez l’application dans Applications. Sous Windows, utilisez le même dossier d’installation.
+
+La vérification se fait à la demande et ne transmet ni vos plans ni vos certificats.
 
 [Historique des versions](https://github.com/Fex-debug/FexPDF-Releases/releases)
