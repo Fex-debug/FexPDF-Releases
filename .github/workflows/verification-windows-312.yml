@@ -2,18 +2,16 @@ name: FexPDF · validation Windows x64
 on:
   push:
     branches: [ verification/windows-3.0.12 ]
-# L’API de GitHub réserve les brouillons aux collaborateurs pouvant publier.
-# Le jeton du dépôt est transmis seulement à l’étape de téléchargement.
 permissions: {}
 jobs:
   installation:
     if: github.repository == 'Fex-debug/FexPDF-Releases' && github.actor == 'Fex-debug' && github.ref == 'refs/heads/verification/windows-3.0.12'
     permissions:
-      contents: write
+      contents: read
     runs-on: windows-2025
     timeout-minutes: 9
     steps:
-      - name: Télécharger et vérifier les cinq fichiers de la version en préparation
+      - name: Télécharger et vérifier les cinq fichiers publics de la 3.0.12
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -21,7 +19,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $api = 'repos/Fex-debug/FexPDF-Releases/releases/502916612'
           $release = gh api $api | ConvertFrom-Json
-          if (!$release.draft -or $release.tag_name -ne 'v3.0.12' -or $release.assets.Count -ne 5) { throw 'Brouillon inattendu' }
+          if ($release.draft -or $release.prerelease -or $release.tag_name -ne 'v3.0.12' -or $release.assets.Count -ne 5) { throw 'Version publique inattendue' }
           $sums = @{
             'FexPDF-update.sig' = 'ab1e83105d5d3858260cf5d31af86db27f3703833685dc43436a5f3cc01a8d44'
             'FexPDF_Mac_Apple_Silicon.zip' = 'c1d331a80fb764a1c1efe16c84babecb014498d8caba85a0e8653d81ef48b822'
