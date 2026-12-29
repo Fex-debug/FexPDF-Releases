@@ -1,0 +1,7 @@
+# Ce dépôt est réservé aux pages de téléchargement et notes de version.
+/*
+!/.gitignore
+!/README.md
+!/versions/
+/versions/*
+!/versions/v[0-9]*.md
