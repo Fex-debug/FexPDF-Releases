@@ -7,12 +7,11 @@ jobs:
   installation:
     if: github.repository == 'Fex-debug/FexPDF-Releases' && github.actor == 'Fex-debug' && github.ref == 'refs/heads/verification/windows-3.0.13'
     permissions:
-      # Accès aux brouillons limité par GitHub. Seule la première étape reçoit le jeton.
-      contents: write
+      contents: read
     runs-on: windows-2025
     timeout-minutes: 9
     steps:
-      - name: Télécharger et vérifier les cinq fichiers de la 3.0.13 en préparation
+      - name: Télécharger et vérifier les cinq fichiers publics de la 3.0.13
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -20,7 +19,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $api = 'repos/Fex-debug/FexPDF-Releases/releases/502946976'
           $release = gh api $api | ConvertFrom-Json
-          if (!$release.draft -or $release.prerelease -or $release.tag_name -ne 'v3.0.13' -or $release.assets.Count -ne 5) { throw 'Brouillon inattendu' }
+          if ($release.draft -or $release.prerelease -or $release.tag_name -ne 'v3.0.13' -or $release.assets.Count -ne 5) { throw 'Version publique inattendue' }
           $sums = @{
             'FexPDF-update.sig' = 'b5c4c4354933fec65ce6d1e5eb5f3580665061c358e3c1b8428a7b48053c232d'
             'FexPDF_Mac_Apple_Silicon.zip' = 'd522acf7291a76be47e8e6f6506e0d03897d9a1dfdd0da30f46a947e34bcccd3'
