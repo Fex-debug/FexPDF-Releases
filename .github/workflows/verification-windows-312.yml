@@ -1,0 +1,35 @@
+name: FexPDF · validation Windows x64
+on:
+  push:
+    branches: [ verification/windows-3.0.12 ]
+permissions:
+  contents: read
+jobs:
+  installation:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - name: Installer la version de référence et ouvrir le PDF d'exemple
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/Fex-debug/FexPDF-Releases/releases/download/v3.0.11/FexPDF_Windows_x64.exe'
+          $setup = Join-Path $env:RUNNER_TEMP 'ancienne.exe'
+          Invoke-WebRequest $url -OutFile $setup
+          if ((Get-FileHash $setup).Hash -ne 'd26512d9815b341b5ab38ecdb652ee09fcc41ae8c7ad66c70944c960e52336eb') { throw 'Empreinte incorrecte' }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\FexPDF'
+          $exe = Join-Path $root 'FexPDF.exe'
+          $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0 -or (Get-Item $exe).VersionInfo.FileVersion -ne '3.0.11.0') { throw 'Installation initiale' }
+          $example = Join-Path $root 'web\Exemple.pdf'
+          $app = Start-Process $exe -ArgumentList ('"' + $example + '"') -PassThru
+          for ($i=0; $i -lt 50; ++$i) {
+            Start-Sleep -Seconds 1
+            $app.Refresh()
+            if ($app.HasExited) { throw 'Fermeture inattendue' }
+            if ($app.MainWindowTitle -match 'Exemple') { break }
+          }
+          Write-Host "Démarrage $($app.MainWindowTitle)"
+          if ($app.MainWindowTitle -notmatch 'Exemple') { throw 'Exemple non ouvert' }
+          if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Fermeture impossible' }
+          Write-Host 'Version de référence opérationnelle.'
