@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 9
     steps:
-      - name: Télécharger et vérifier les cinq fichiers de la 3.0.20
+      - name: Vérifier les cinq fichiers publiés de la 3.0.20 en lecture seule
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -19,7 +19,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $api = 'repos/Fex-debug/FexPDF-Releases/releases/504555772'
           $release = gh api $api | ConvertFrom-Json
-          if ($release.id -ne 504555772 -or $release.prerelease -or $release.tag_name -ne 'v3.0.20' -or $release.assets.Count -ne 5) { throw 'Version inattendue' }
+          if ($release.id -ne 504555772 -or $release.draft -or $release.tag_name -ne 'v3.0.20' -or $release.assets.Count -ne 5) { throw 'Version inattendue' }
           $sums = @{
             'FexPDF-update.sig' = 'e6b0bb33a13ae3d7319d4cb73e4dd83082a2db65a3847a4d8b74f87335fc4ffb'
             'FexPDF_Mac_Apple_Silicon.zip' = 'f1dccb608e91aa9c6eaacf342acc1c8bfd6fca5676b81b930f2aac9997f965cf'
