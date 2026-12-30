@@ -1,0 +1,134 @@
+name: FexPDF · validation Windows x64
+on:
+  push:
+    branches: [ verification/windows-3.0.15 ]
+permissions: {}
+jobs:
+  installation:
+    if: github.repository == 'Fex-debug/FexPDF-Releases' && github.actor == 'Fex-debug' && github.ref == 'refs/heads/verification/windows-3.0.15'
+    permissions:
+      # Accès aux brouillons limité par GitHub. Seule la première étape reçoit le jeton.
+      contents: write
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - name: Télécharger et vérifier les cinq fichiers de la 3.0.15 en préparation
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $api = 'repos/Fex-debug/FexPDF-Releases/releases/503505459'
+          $release = gh api $api | ConvertFrom-Json
+          if (!$release.draft -or $release.prerelease -or $release.tag_name -ne 'v3.0.15' -or $release.assets.Count -ne 5) { throw 'Brouillon inattendu' }
+          $sums = @{
+            'FexPDF-update.sig' = '9a40145e914a556c7c987f5e753a9debc06f977aa2d8dd885ea5633d33ff876d'
+            'FexPDF_Mac_Apple_Silicon.zip' = '6ecaf9f626b14a22ef021e75f638ca8cba9a9212400a0e021559123c93aac594'
+            'FexPDF_Windows_Portable_x64.zip' = '5e4d3999cf02d7366c865abc8456b6c4dd0302fe6a821bc4614f1ea63fd479e2'
+            'FexPDF_Windows_x64.exe' = 'c3b171acacece62c0dfea0fd984a9cf7d1ab5b9612f67937f2f168b5df5408a0'
+            'SHA256SUMS.txt' = '996ad8186182a5fd878e723ac79f9526167da287e9fe0719ecb7b32eace59f51'
+          }
+          if (@($release.assets.name | Sort-Object -Unique).Count -ne 5) { throw 'Pièce en double' }
+          foreach ($asset in $release.assets) {
+            $name = $asset.name
+            if (!$sums.ContainsKey($name) -or $asset.state -ne 'uploaded') { throw 'Pièce inattendue' }
+            $url = "https://api.github.com/repos/Fex-debug/FexPDF-Releases/releases/assets/$($asset.id)"
+            $headers = @{ Accept='application/octet-stream'; Authorization="Bearer $env:GH_TOKEN" }
+            Invoke-WebRequest $url -Headers $headers -OutFile $name
+            if ((Get-FileHash $name).Hash -ne $sums[$name]) { throw "Empreinte incorrecte pour $name" }
+            Write-Host "Vérifié $name"
+          }
+      - name: Installer la version de référence et ouvrir le PDF d'exemple
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/Fex-debug/FexPDF-Releases/releases/download/v3.0.13/FexPDF_Windows_x64.exe'
+          $setup = Join-Path $env:RUNNER_TEMP 'ancienne.exe'
+          Invoke-WebRequest $url -OutFile $setup
+          if ((Get-FileHash $setup).Hash -ne '3a32aebb11b47660617b37b092a3bbbca77dfc0f025b79824cf98d92cd88fa99') { throw 'Empreinte incorrecte' }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\FexPDF'
+          $exe = Join-Path $root 'FexPDF.exe'
+          $install = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0 -or (Get-Item $exe).VersionInfo.FileVersion -ne '3.0.13.0') { throw 'Installation initiale' }
+          $example = Join-Path $root 'web\Exemple.pdf'
+          $app = Start-Process $exe -ArgumentList ('"' + $example + '"') -PassThru
+          for ($i=0; $i -lt 50; ++$i) {
+            Start-Sleep -Seconds 1
+            $app.Refresh()
+            if ($app.HasExited) { throw 'Fermeture inattendue' }
+            if ($app.MainWindowTitle -match 'Exemple') { break }
+          }
+          Write-Host "Démarrage $($app.MainWindowTitle)"
+          if ($app.MainWindowTitle -notmatch 'Exemple') { throw 'Exemple non ouvert' }
+          if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Fermeture impossible' }
+          Write-Host 'Version de référence opérationnelle.'
+      - name: Remplacer la 3.0.13, vérifier le redémarrage, le profil et les raccourcis
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\FexPDF'
+          $exe = Join-Path $root 'FexPDF.exe'
+          $profil = Join-Path $env:LOCALAPPDATA 'A2K PDF Studio\Web'
+          if (!(Test-Path $profil)) { throw 'Profil WebView2 absent' }
+          $marker = Join-Path $profil 'verification-315.txt'
+          Set-Content $marker 'conserver'
+          $note = Join-Path $root 'note-personnelle.txt'
+          Set-Content $note 'conserver'
+          $old = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 6
+          if ($old.HasExited) { throw 'Ancienne application fermée' }
+          $work = Join-Path $root ('.FexPDF-' + [guid]::NewGuid().ToString('N'))
+          New-Item -Type Directory -Path $work | Out-Null
+          $helper = Join-Path $work 'FexPDF-Maj.exe'
+          Copy-Item $exe $helper
+          Copy-Item FexPDF_Windows_Portable_x64.zip (Join-Path $work 'version.zip')
+          $sums = Get-Content SHA256SUMS.txt | ForEach-Object { ($_ -split ' ')[0] }
+          $sig = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path 'FexPDF-update.sig')))
+          (@('3.0.15') + $sums + @($sig)) | Set-Content (Join-Path $work 'version.txt') -Encoding ascii
+          $updater = Start-Process $helper -ArgumentList @('--apply310',$old.Id) -PassThru
+          Start-Sleep -Seconds 1
+          if (!$old.CloseMainWindow() -or !$old.WaitForExit(20000)) { throw 'Arrêt avant mise à jour' }
+          if (!$updater.WaitForExit(80000)) { throw 'Remplacement interrompu' }
+          for ($i=0; $i -lt 36; ++$i) {
+            Start-Sleep -Seconds 1
+            $apps = @(Get-Process FexPDF -ErrorAction SilentlyContinue)
+            if ($apps.Count -eq 1 -and $apps[0].MainWindowHandle -ne 0 -and !(Test-Path $work)) { break }
+          }
+          if ($apps.Count -ne 1 -or $apps[0].Path -ne $exe -or $apps[0].MainWindowHandle -eq 0) { throw 'Redémarrage incorrect' }
+          if ((Get-Item $exe).VersionInfo.FileVersion -ne '3.0.15.0') { throw 'Mauvaise version' }
+          if (!(Test-Path (Join-Path $root 'web\nouveautes313.js'))) { throw 'Historique absent' }
+          if (!(Select-String -LiteralPath (Join-Path $root 'web\settings-model.js') -Pattern 'autoUpdates313' -SimpleMatch -Quiet)) { throw 'Préférence absente' }
+          Start-Sleep -Seconds 5
+          $apps[0].Refresh()
+          if ($apps[0].HasExited -or !$apps[0].Responding) { throw 'Fenêtre inactive après le démarrage' }
+          if ((Get-Content $note) -ne 'conserver' -or (Get-Content $marker) -ne 'conserver') { throw 'Fichier perdu' }
+          if (Test-Path $work) { throw 'Dossier de travail restant' }
+          foreach ($name in 'web\volume309.js','web\assets\trois309.js','web\structures311.js','web\scene309.js') {
+            if (Test-Path (Join-Path $root $name)) { throw 'Ancien module encore présent' }
+          }
+          if (@(Get-ChildItem $root -Recurse -Force -File -Filter FexPDF.exe).Count -ne 1) { throw 'Doublon' }
+          if (!$apps[0].CloseMainWindow() -or !$apps[0].WaitForExit(18000)) { throw 'Fermeture après redémarrage' }
+          Write-Host 'Migration signée, démarrage unique, conservation du profil et nettoyage vérifiés.'
+          foreach ($module in 'web\image-visible.js','web\planification315.js') {
+            if (!(Test-Path (Join-Path $root $module))) { throw 'Module du lecteur absent' }
+          }
+          $setup = Start-Process '.\FexPDF_Windows_x64.exe' -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or (Get-Item $exe).VersionInfo.FileVersion -ne '3.0.15.0') { throw 'Installateur' }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FexPDFStudio'
+          if ((Get-ItemProperty $key).DisplayVersion -ne '3.0.15.0') { throw 'Version inscrite' }
+          foreach ($folder in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'))) {
+            if (@(Get-ChildItem $folder -Filter 'FexPDF*.lnk').Count -ne 1) { throw 'Raccourci absent ou en double' }
+          }
+          $example = Join-Path $root 'web\Exemple.pdf'
+          $app = Start-Process $exe -ArgumentList ('"' + $example + '"') -PassThru
+          for ($i=0; $i -lt 50; ++$i) {
+            Start-Sleep -Seconds 1
+            $app.Refresh()
+            if ($app.MainWindowTitle -match 'Exemple') { break }
+          }
+          if ($app.MainWindowTitle -notmatch 'Exemple') { throw 'Test de lecture échoué' }
+          Start-Sleep -Seconds 5
+          $app.Refresh()
+          if ($app.HasExited -or !$app.Responding) { throw 'Lecture interrompue après démarrage' }
+          Write-Host "FexPDF 3.0.15 ouvre $($app.MainWindowTitle)"
+          if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Fermeture finale' }
